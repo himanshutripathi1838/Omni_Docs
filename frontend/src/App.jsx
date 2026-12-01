@@ -25,13 +25,18 @@ export default function App() {
           <Route path="/upload" element={<Upload />} />
           <Route path="/batch" element={<Batch />} />
           <Route path="/editor" element={<Editor />} />
-          <Route path="/history" element={<History />} />
+          <Route path="/history" element={<LoginRequired><History /></LoginRequired>} />
           <Route path="/pricing" element={<Pricing />} />
           <Route path="/admin" element={<AdminOnly><AdminDashboard /></AdminOnly>} />
         </Routes>
       </main>
     </div>
   );
+}
+
+function LoginRequired({ children }) {
+  const { user } = useAuth();
+  return user ? children : <Navigate to="/login" replace />;
 }
 
 function AdminOnly({ children }) {

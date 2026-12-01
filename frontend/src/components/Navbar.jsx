@@ -27,7 +27,7 @@ export default function Navbar() {
         </Link>
 
         <div className="hidden items-center gap-1 md:flex">
-          {navItems.map((item) => (
+          {navItems.filter((item) => item.to !== "/history" || user).map((item) => (
             <NavLink
               key={item.to}
               to={item.to}

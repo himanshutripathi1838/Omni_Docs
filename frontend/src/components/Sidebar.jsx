@@ -14,7 +14,7 @@ const items = [
 
 export default function Sidebar() {
   const { user } = useAuth();
-  const visibleItems = items.filter((item) => item.to !== "/admin" || user?.role === "admin");
+  const visibleItems = items.filter((item) => (item.to !== "/admin" || user?.role === "admin") && (item.to !== "/history" || user));
 
   return (
     <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white px-4 py-6 lg:block">
