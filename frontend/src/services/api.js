@@ -60,6 +60,11 @@ export async function getAdminStats() {
   return data;
 }
 
+export async function getOcrStatus() {
+  const { data } = await api.get("/ocr/status");
+  return data;
+}
+
 export async function getTablePreview(filename) {
   const { data } = await api.get(`/documents/table-preview/${encodeURIComponent(filename)}`);
   return data;

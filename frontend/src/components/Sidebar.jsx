@@ -1,8 +1,7 @@
 import { NavLink } from "react-router-dom";
-import { FilePenLine, Files, Gauge, Shield, UploadCloud } from "lucide-react";
+import { FilePenLine, Files, Shield, UploadCloud } from "lucide-react";
 
 const items = [
-  { to: "/dashboard", label: "Overview", icon: Gauge },
   { to: "/upload", label: "Upload", icon: UploadCloud },
   { to: "/batch", label: "Batch", icon: Files },
   { to: "/editor", label: "Editor", icon: FilePenLine },
