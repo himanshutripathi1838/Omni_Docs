@@ -14,29 +14,6 @@ const api = axios.create({
   timeout: 60000,
 });
 
-function getStoredUser() {
-  try {
-    return JSON.parse(localStorage.getItem("omnidocs_user") || "null");
-  } catch {
-    return null;
-  }
-}
-
-function getGuestId() {
-  const storageKey = "omnidocs_guest_id";
-  const existing = localStorage.getItem(storageKey);
-  if (existing) return existing;
-  const generated = crypto.randomUUID ? crypto.randomUUID() : `guest-${Date.now()}-${Math.random().toString(16).slice(2)}`;
-  localStorage.setItem(storageKey, generated);
-  return generated;
-}
-
-function appendEditIdentity(formData) {
-  const user = getStoredUser();
-  formData.append("user_id", user?.id ? String(user.id) : "");
-  formData.append("guest_id", user?.id ? "" : getGuestId());
-}
-
 export async function uploadDocument(file, command, task = "", options = {}) {
   const formData = new FormData();
   formData.append("file", file);
@@ -45,7 +22,6 @@ export async function uploadDocument(file, command, task = "", options = {}) {
   formData.append("target_size_mb", options.targetSizeMb || "");
   formData.append("crop_width", options.cropWidth || "");
   formData.append("crop_height", options.cropHeight || "");
-  appendEditIdentity(formData);
   const { data } = await api.post("/upload", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
@@ -56,7 +32,6 @@ export async function uploadImagesToPdf(files, outputName = "images_combined.pdf
   const formData = new FormData();
   Array.from(files || []).forEach((file) => formData.append("files", file));
   formData.append("output_name", outputName);
-  appendEditIdentity(formData);
   const { data } = await api.post("/upload/images-to-pdf", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
@@ -69,7 +44,6 @@ export async function saveEditedImage({ file, outputFormat, outputName, ocrText 
   formData.append("output_format", outputFormat);
   formData.append("output_name", outputName);
   formData.append("ocr_text", ocrText);
-  appendEditIdentity(formData);
   const { data } = await api.post("/ocr/image/save", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
@@ -97,7 +71,6 @@ export async function editPdfText(file, oldText, newText, outputName) {
   formData.append("old_text", oldText);
   formData.append("new_text", newText);
   formData.append("output_name", outputName);
-  appendEditIdentity(formData);
   const { data } = await api.post("/editor/pdf/replace", formData, {
     headers: { "Content-Type": "multipart/form-data" },
   });
@@ -124,7 +97,6 @@ export async function saveOpenDocumentEdit({ originalFilename, storedFilename, d
   formData.append("edited_paragraphs", JSON.stringify(editedParagraphs || []));
   formData.append("output_name", outputName);
   formData.append("output_format", outputFormat);
-  appendEditIdentity(formData);
   const { data } = await api.post("/editor/save", formData);
   return data;
 }

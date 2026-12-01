@@ -44,7 +44,7 @@ function makeBatchItem(file, index) {
     status: "queued",
     result: null,
     error: "",
-    loginRequired: false,
+
   };
 }
 
@@ -109,7 +109,7 @@ export default function Batch() {
       const latest = items.find((candidate) => candidate.id === item.id);
       if (latest?.status === "completed") continue;
 
-      updateItem(item.id, { status: "processing", error: "", result: null, loginRequired: false });
+      updateItem(item.id, { status: "processing", error: "", result: null });
       try {
         const result = await uploadDocument(item.file, command || "Extract text", selectedTask);
         updateItem(item.id, {
@@ -120,11 +120,11 @@ export default function Batch() {
           },
         });
       } catch (err) {
-        const code = err.response?.data?.detail?.code;
+
         updateItem(item.id, {
           status: "failed",
           error: getApiErrorMessage(err, "Processing failed"),
-          loginRequired: ["guest_edit_limit_reached", "guest_upload_limit", "guest_id_required"].includes(code),
+
         });
       }
     }
@@ -152,7 +152,7 @@ export default function Batch() {
             <p className="section-kicker">Batch Processing</p>
             <h1 className="page-title">Process many files with one command</h1>
             <p className="mt-3 max-w-3xl text-sm font-semibold text-slate-600">
-              Guest mode: 3 files/processes and max 3 MB per file. After login, max 70 MB per file is allowed.
+              Maximum size: 3 MB per file.
             </p>
           </div>
           <button className="btn-secondary" type="button" onClick={resetBatch} disabled={processing}>
@@ -256,11 +256,7 @@ export default function Batch() {
                         <td className="px-4 py-3">
                           <span className={`rounded-md px-2.5 py-1 text-xs font-extrabold ${statusClass(item.status)}`}>{item.status}</span>
                           {item.error && <p className="mt-2 max-w-sm text-xs font-semibold text-red-700">{item.error}</p>}
-                          {item.loginRequired && (
-                            <Link className="mt-1 inline-flex text-xs font-extrabold text-red-800 underline" to="/login">
-                              Login required
-                            </Link>
-                          )}
+
                         </td>
                         <td className="px-4 py-3 font-semibold text-slate-600">{item.result?.detected_task || "-"}</td>
                         <td className="max-w-[260px] px-4 py-3 text-slate-600">{item.result?.output_filename || "-"}</td>
@@ -272,9 +268,9 @@ export default function Batch() {
                               </button>
                             )}
                             {downloadUrl && (
-                              <a className="icon-button" href={downloadUrl} download={item.result.output_filename} aria-label={`Download ${item.result.output_filename}`}>
+                              <button type="button" className="icon-button" onClick={() => setPreviewResult(item.result)} aria-label={`Download ${item.result.output_filename}`}>
                                 <Download size={16} aria-hidden="true" />
-                              </a>
+                              </button>
                             )}
                             <button className="icon-button" type="button" onClick={() => removeItem(item.id)} disabled={processing} aria-label={`Remove ${item.originalName}`}>
                               <Trash2 size={16} aria-hidden="true" />

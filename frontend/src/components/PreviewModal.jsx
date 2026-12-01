@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Download, X } from "lucide-react";
+import { CheckCircle2, Download, X } from "lucide-react";
 import { API_BASE_URL, getTablePreview } from "../services/api.js";
 
 function formatSize(bytes) {
@@ -110,25 +110,27 @@ export default function PreviewModal({ result, onClose }) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4" role="dialog" aria-modal="true">
-      <div className="max-h-[92dvh] w-full max-w-5xl overflow-y-auto rounded-md bg-white p-6 shadow-2xl">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 px-4" aria-label="Download file" role="dialog" aria-modal="true">
+      <div className={`max-h-[92dvh] w-full ${isPdfOutput || isImageOutput || isTableOutput || isHtmlOutput ? "max-w-4xl" : "max-w-lg"} overflow-y-auto rounded-lg bg-white p-5 shadow-2xl sm:p-7`}>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <p className="text-sm font-semibold text-brand">Processing complete</p>
-            <h2 className="mt-1 text-2xl font-extrabold text-slate-950">{result.original_filename}</h2>
+            <p className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 size={17} /> Ready to download</p>
+            <h2 className="mt-1 text-2xl font-extrabold text-slate-950">{outputExtension.slice(1).toUpperCase()} file</h2>
+            <p className="mt-1 break-all text-sm text-slate-600">{result.original_filename}</p>
           </div>
           <button className="icon-button" type="button" onClick={onClose} aria-label="Close preview">
             <X size={20} aria-hidden="true" />
           </button>
         </div>
-        <dl className="mt-6 grid gap-3 rounded-md bg-slate-50 p-4 text-sm sm:grid-cols-2">
+        <details className="mt-5 border-y border-slate-200 py-3"><summary className="cursor-pointer text-sm font-semibold text-slate-700">File details {result.output_size ? ` · ${formatSize(result.output_size)}` : ""}</summary>
+        <dl className="mt-3 grid gap-3 rounded-md bg-slate-50 p-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="font-semibold text-slate-500">File type</dt>
             <dd className="mt-1 font-bold text-slate-950">{result.detected_file_type}</dd>
           </div>
           <div>
             <dt className="font-semibold text-slate-500">Task</dt>
-            <dd className="mt-1 font-bold text-slate-950">{result.detected_task}</dd>
+            <dd className="mt-1 font-bold text-slate-950">{result.detected_task?.replaceAll("_", " ")}</dd>
           </div>
           <div>
             <dt className="font-semibold text-slate-500">Original size</dt>
@@ -156,7 +158,7 @@ export default function PreviewModal({ result, onClose }) {
               <dd className="mt-1 font-bold text-slate-950">{result.target_achieved ? "Achieved" : "Best possible"}</dd>
             </div>
           )}
-        </dl>
+        </dl></details>
         <p className="mt-4 text-sm leading-6 text-slate-600">{result.message}</p>
         {result.warning && <p className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900" role="status">{result.warning}</p>}
         {downloadUrl && isPdfOutput && (
@@ -234,7 +236,7 @@ export default function PreviewModal({ result, onClose }) {
           </section>
         )}
         {downloadUrl && (
-          <div className="mt-6 rounded-md border border-slate-200 bg-slate-50 p-4">
+          <div className="mt-5">
             <label className="form-label mt-0" htmlFor="download-name">Download file name</label>
             <div className="mt-2 flex min-h-11 overflow-hidden rounded-md border border-slate-300 bg-white focus-within:border-brand focus-within:ring-4 focus-within:ring-blue-100">
               <input
@@ -250,11 +252,11 @@ export default function PreviewModal({ result, onClose }) {
                 </span>
               )}
             </div>
-            <p className="mt-2 text-xs font-semibold text-slate-500">The extension is locked. You can only change the file name.</p>
+
             {downloadError && <p className="form-error mt-3" role="alert">{downloadError}</p>}
-            <button className="btn-primary mt-4 w-full justify-center" type="button" onClick={handleDownload} disabled={downloading}>
+            <button className="btn-primary mt-5 w-full justify-center sm:ml-auto sm:flex sm:w-fit" type="button" onClick={handleDownload} disabled={downloading}>
             <Download size={17} aria-hidden="true" />
-              {downloading ? "Downloading..." : "Download output"}
+              {downloading ? "Downloading..." : `Download ${outputExtension.slice(1).toUpperCase()}`}
             </button>
           </div>
         )}

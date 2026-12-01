@@ -29,12 +29,9 @@ def root():
     return {"message": "OmniDocs API is running"}
 
 
-app.include_router(auth_routes.router, prefix=API_PREFIX)
 app.include_router(upload_routes.router, prefix=API_PREFIX)
 app.include_router(document_routes.router, prefix=API_PREFIX)
 app.include_router(editor_routes.router, prefix=API_PREFIX)
 app.include_router(convert_routes.router, prefix=API_PREFIX)
 app.include_router(ocr_routes.router, prefix=API_PREFIX)
-app.include_router(history_routes.router, prefix=API_PREFIX)
-app.include_router(admin_routes.router, prefix=API_PREFIX)
 app.mount("/outputs", StaticFiles(directory=OUTPUT_DIR), name="outputs")

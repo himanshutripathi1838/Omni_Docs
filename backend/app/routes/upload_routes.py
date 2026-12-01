@@ -1,21 +1,14 @@
 import re
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
 
 from app.config.settings import OUTPUT_DIR, UPLOAD_DIR
-from app.database.db import get_db
-from app.models.document_model import Document
-from app.models.history_model import History
-from app.models.user_model import User
-from app.routes.editor_routes import ensure_edit_allowed, register_edit_usage
+
 from app.services.command_service import normalize_task, parse_command
 from app.services.convert_service import process_document, process_multiple_images_to_pdf
 from app.services.storage_service import save_upload
 from app.utils.file_detector import detect_file_type
 from app.utils.validators import validate_filename
-
 
 router = APIRouter(tags=["upload"])
 
@@ -52,7 +45,6 @@ TASK_FILE_TYPES = {
     "ocr_extract": {"pdf", "image", "heic"},
 }
 
-
 def parse_positive_float(value: str = "", field_name: str = "value") -> float | None:
     normalized = (value or "").strip()
     if not normalized:
@@ -64,7 +56,6 @@ def parse_positive_float(value: str = "", field_name: str = "value") -> float | 
     if parsed <= 0:
         raise ValueError(f"{field_name} must be greater than 0.")
     return parsed
-
 
 def parse_non_negative_int(value: str = "", field_name: str = "value", required: bool = False) -> int | None:
     normalized = (value or "").strip()
@@ -82,7 +73,6 @@ def parse_non_negative_int(value: str = "", field_name: str = "value", required:
         raise ValueError(f"{field_name} must be greater than 0.")
     return parsed
 
-
 def upload_size(upload_file: UploadFile) -> int:
     current_position = upload_file.file.tell()
     upload_file.file.seek(0, 2)
@@ -90,85 +80,9 @@ def upload_size(upload_file: UploadFile) -> int:
     upload_file.file.seek(current_position)
     return size
 
-
-def is_valid_user(db: Session, user_id: str = "") -> bool:
-    normalized_user_id = (user_id or "").strip()
-    return normalized_user_id.isdigit() and db.query(User).filter(User.id == int(normalized_user_id)).first() is not None
-
-
-def enforce_upload_access(db: Session, file: UploadFile, user_id: str = "", guest_id: str = "") -> bool:
-    size = upload_size(file)
-    if is_valid_user(db, user_id):
-        if size > USER_UPLOAD_LIMIT_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail={
-                    "message": "The maximum upload size for logged-in users is 70 MB.",
-                    "code": "upload_too_large",
-                    "max_upload_mb": 70,
-                },
-            )
-        return False
-
-    normalized_guest_id = re.sub(r"[^A-Za-z0-9_-]+", "", (guest_id or "").strip())[:120]
-    if not normalized_guest_id:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "message": "A browser guest ID is required for guest processing. Please refresh the page or log in.",
-                "code": "guest_id_required",
-            },
-        )
-
-    if size > GUEST_UPLOAD_LIMIT_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail={
-                "message": "Guest mode allows uploads up to 3 MB only. Log in for larger files.",
-                "code": "guest_upload_limit",
-                "max_upload_mb": 3,
-            },
-        )
-
-    ensure_edit_allowed(db, user_id="", guest_id=normalized_guest_id)
-    return True
-
-
-def enforce_multiple_upload_access(db: Session, files: list[UploadFile], user_id: str = "", guest_id: str = "") -> bool:
-    total_size = sum(upload_size(file) for file in files)
-    if is_valid_user(db, user_id):
-        if total_size > USER_UPLOAD_LIMIT_BYTES:
-            raise HTTPException(
-                status_code=413,
-                detail={
-                    "message": "Logged-in users can upload up to 70 MB combined.",
-                    "code": "upload_too_large",
-                    "max_upload_mb": 70,
-                },
-            )
-        return False
-
-    normalized_guest_id = re.sub(r"[^A-Za-z0-9_-]+", "", (guest_id or "").strip())[:120]
-    if not normalized_guest_id:
-        raise HTTPException(
-            status_code=403,
-            detail={
-                "message": "A browser guest ID is required for guest processing. Please refresh the page or log in.",
-                "code": "guest_id_required",
-            },
-        )
-    if total_size > GUEST_UPLOAD_LIMIT_BYTES:
-        raise HTTPException(
-            status_code=413,
-            detail={
-                "message": "Guest mode allows combined image uploads up to 3 MB only. Log in for larger files.",
-                "code": "guest_upload_limit",
-                "max_upload_mb": 3,
-            },
-        )
-    ensure_edit_allowed(db, user_id="", guest_id=normalized_guest_id)
-    return True
-
+def enforce_size(files: list[UploadFile]) -> None:
+    if sum(upload_size(file) for file in files) > GUEST_UPLOAD_LIMIT_BYTES:
+        raise HTTPException(status_code=413, detail="Maximum upload size is 3 MB.")
 
 @router.post("/upload")
 def upload_document(
@@ -180,12 +94,10 @@ def upload_document(
     crop_height: str = Form(""),
     crop_x: str = Form(""),
     crop_y: str = Form(""),
-    user_id: str = Form(""),
-    guest_id: str = Form(""),
-    db: Session = Depends(get_db),
+
 ):
     try:
-        is_guest = enforce_upload_access(db, file, user_id=user_id, guest_id=guest_id)
+        enforce_size([file])
         validate_filename(file.filename or "")
         file_type = detect_file_type(file.filename or "", file.content_type)
         saved_path = save_upload(file, UPLOAD_DIR)
@@ -216,42 +128,9 @@ def upload_document(
         )
         output_path = result["output_path"]
 
-        history_saved = True
-        try:
-            document = Document(
-                original_filename=file.filename or saved_path.name,
-                stored_filename=saved_path.name,
-                file_type=file_type,
-                file_size=saved_path.stat().st_size,
-                status="processed",
-            )
-            db.add(document)
-            db.commit()
-            db.refresh(document)
-
-            history = History(
-                document_id=document.id,
-                command=command or "No command provided",
-                detected_task=detected["task"],
-                output_filename=output_path.name,
-                status="completed",
-            )
-            db.add(history)
-            db.commit()
-        except SQLAlchemyError:
-            history_saved = False
-            db.rollback()
-
-        usage = register_edit_usage(db, user_id=user_id, guest_id=guest_id) if is_guest else {
-            "is_guest": False,
-            "guest_edit_limit": 3,
-            "guest_edit_count": None,
-            "guest_edit_remaining": None,
-        }
-
         return {
             "success": True,
-            "message": "Document processed successfully" if history_saved else "Document processed successfully. History could not be saved.",
+            "message": "Document processed successfully",
             "original_filename": file.filename,
             "detected_file_type": file_type,
             "detected_task": detected["task"],
@@ -265,7 +144,7 @@ def upload_document(
             "reduction_percent": result.get("reduction_percent"),
             "target_size": result.get("target_size"),
             "target_achieved": result.get("target_achieved"),
-            **usage,
+
         }
     except HTTPException:
         raise
@@ -274,19 +153,16 @@ def upload_document(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Processing failed: {exc}") from exc
 
-
 @router.post("/upload/images-to-pdf")
 def upload_images_to_pdf(
     files: list[UploadFile] = File(...),
     output_name: str = Form("images_combined.pdf"),
-    user_id: str = Form(""),
-    guest_id: str = Form(""),
-    db: Session = Depends(get_db),
+
 ):
     try:
         if not files:
             raise ValueError("Select images.")
-        is_guest = enforce_multiple_upload_access(db, files, user_id=user_id, guest_id=guest_id)
+        enforce_size(files)
         saved_paths = []
         original_names = []
         for upload_file in files:
@@ -300,13 +176,6 @@ def upload_images_to_pdf(
         result = process_multiple_images_to_pdf(saved_paths, OUTPUT_DIR, output_name=output_name)
         output_path = result["output_path"]
 
-        usage = register_edit_usage(db, user_id=user_id, guest_id=guest_id) if is_guest else {
-            "is_guest": False,
-            "guest_edit_limit": 3,
-            "guest_edit_count": None,
-            "guest_edit_remaining": None,
-        }
-
         return {
             "success": True,
             "message": "Images converted to PDF successfully",
@@ -319,7 +188,7 @@ def upload_images_to_pdf(
             "output_filename": output_path.name,
             "original_size": sum(path.stat().st_size for path in saved_paths),
             "output_size": result.get("output_size"),
-            **usage,
+
         }
     except HTTPException:
         raise

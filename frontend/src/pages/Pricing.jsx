@@ -3,7 +3,7 @@ import { Check } from "lucide-react";
 const plans = [
   ["Free", "$0", ["10 documents/month", "Local storage", "Basic conversions"]],
   ["Pro", "$12", ["500 documents/month", "Batch processing", "Priority OCR"]],
-  ["Business", "$39", ["Team workspace", "Admin analytics", "Shared history"]],
+  ["Business", "$39", ["Team workspace", "Admin analytics"]],
   ["Enterprise", "Custom", ["SLA support", "Custom storage", "Private deployment"]],
 ];
 

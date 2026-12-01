@@ -88,7 +88,7 @@ export default function Upload() {
   const [loading, setLoading] = useState(false);
   const [imageLoading, setImageLoading] = useState(false);
   const [error, setError] = useState("");
-  const [loginRequired, setLoginRequired] = useState(false);
+
   const [result, setResult] = useState(null);
   const [imageResult, setImageResult] = useState(null);
   const [rotation, setRotation] = useState(0);
@@ -205,7 +205,7 @@ export default function Upload() {
 
   useEffect(() => {
     setImageResult(null);
-    setLoginRequired(false);
+
     setRotation(0);
     setBrightness(100);
     setContrast(100);
@@ -481,7 +481,7 @@ export default function Upload() {
 
   async function handleSubmit() {
     setError("");
-    setLoginRequired(false);
+
     if (selectedTask === "images_to_pdf") {
       if (!imageFiles.length) {
         setError("Select images for Multiple Images to PDF.");
@@ -492,8 +492,8 @@ export default function Upload() {
         const data = await uploadImagesToPdf(imageFiles, multiImageOutputName);
         setResult(data);
       } catch (err) {
-        const code = err.response?.data?.detail?.code;
-        setLoginRequired(["guest_edit_limit_reached", "guest_upload_limit", "guest_id_required"].includes(code));
+
+
         setError(getApiErrorMessage(err, "Images to PDF failed. Please try again."));
       } finally {
         setLoading(false);
@@ -514,8 +514,8 @@ export default function Upload() {
       });
       setResult(data);
     } catch (err) {
-      const code = err.response?.data?.detail?.code;
-      setLoginRequired(["guest_edit_limit_reached", "guest_upload_limit", "guest_id_required"].includes(code));
+
+
       setError(getApiErrorMessage(err, "Processing failed. Please try again."));
     } finally {
       setLoading(false);
@@ -525,7 +525,7 @@ export default function Upload() {
   async function handleImageExport(event) {
     event.preventDefault();
     setError("");
-    setLoginRequired(false);
+
     setImageResult(null);
 
     if (!file || !hasImage) {
@@ -552,7 +552,7 @@ export default function Upload() {
       });
       setImageResult(data);
     } catch (err) {
-      setLoginRequired(err.response?.status === 403 && err.response?.data?.detail?.code === "guest_edit_limit_reached");
+
       setError(getApiErrorMessage(err, "Image edit could not be saved."));
     } finally {
       setImageLoading(false);
@@ -566,16 +566,12 @@ export default function Upload() {
         <p className="section-kicker">Upload</p>
         <h1 className="page-title">Run a document workflow</h1>
         <p className="mt-3 max-w-3xl text-sm font-semibold text-slate-600">
-          Guest mode: 3 free edits/processes and max 3 MB upload. After login, uploads up to 70 MB are allowed.
+          Maximum upload size: 3 MB.
         </p>
         {error && (
           <div className="form-error mt-6" role="alert">
             <p>{error}</p>
-            {loginRequired && (
-              <Link className="mt-3 inline-flex font-extrabold text-red-800 underline" to="/login">
-                Log in to continue editing
-              </Link>
-            )}
+
           </div>
         )}
         {selectedTaskConfig && (

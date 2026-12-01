@@ -1,20 +1,15 @@
 import { NavLink } from "react-router-dom";
-import { BarChart3, Clock3, FilePenLine, Files, Gauge, Shield, UploadCloud } from "lucide-react";
-import { useAuth } from "../context/AuthContext.jsx";
+import { FilePenLine, Files, Gauge, Shield, UploadCloud } from "lucide-react";
 
 const items = [
   { to: "/dashboard", label: "Overview", icon: Gauge },
   { to: "/upload", label: "Upload", icon: UploadCloud },
   { to: "/batch", label: "Batch", icon: Files },
   { to: "/editor", label: "Editor", icon: FilePenLine },
-  { to: "/history", label: "History", icon: Clock3 },
-  { to: "/admin", label: "Admin", icon: BarChart3 },
   { to: "/pricing", label: "Plans", icon: Shield },
 ];
 
 export default function Sidebar() {
-  const { user } = useAuth();
-  const visibleItems = items.filter((item) => (item.to !== "/admin" || user?.role === "admin") && (item.to !== "/history" || user));
 
   return (
     <aside className="hidden w-64 shrink-0 border-r border-slate-200 bg-white px-4 py-6 lg:block">
@@ -23,7 +18,7 @@ export default function Sidebar() {
         <p className="mt-2 text-xs leading-5 text-slate-300">Upload, type a task, and let the right engine handle the document.</p>
       </div>
       <nav className="space-y-1" aria-label="Workspace navigation">
-        {visibleItems.map(({ to, label, icon: Icon }) => (
+        {items.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}

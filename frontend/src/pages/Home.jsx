@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { useAuth } from "../context/AuthContext.jsx";
 import {
   ArrowRight,
   Bot,
@@ -12,7 +11,6 @@ import {
   FileText,
   FileUp,
   Files,
-  History,
   ImageDown,
   Lock,
   MessageSquareText,
@@ -58,13 +56,11 @@ const features = [
   { name: "Batch Processing", icon: Files, to: "/batch", action: "Start batch" },
   { name: "Manual Editor", icon: FileCog, to: "/editor?type=pdf", action: "Edit manually" },
   { name: "AI Document Chat", icon: MessageSquareText, to: "/upload", action: "Try command" },
-  { name: "Document History", icon: History, to: "/history", action: "View history" },
   { name: "Secure Storage", icon: Lock, to: "/dashboard", action: "Open dashboard" },
   { name: "Team Collaboration", icon: Users, to: "/pricing", action: "View plans" },
 ];
 
 export default function Home() {
-  const { user } = useAuth();
   return (
     <div>
       <section className="hero-band">
@@ -111,7 +107,7 @@ export default function Home() {
 
       <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          {features.filter((feature) => feature.to !== "/history" || user).map(({ name, icon: Icon, to, action }) => (
+          {features.map(({ name, icon: Icon, to, action }) => (
             <Link
               key={name}
               to={to}

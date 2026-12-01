@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { Download, ExternalLink, FilePenLine, FileText, Search } from "lucide-react";
+import { ExternalLink, FilePenLine, FileText, Search } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useSearchParams } from "react-router-dom";
+import PreviewModal from "../components/PreviewModal.jsx";
 import Sidebar from "../components/Sidebar.jsx";
 import { API_BASE_URL, editPdfText, openDocumentForEdit, saveOpenDocumentEdit } from "../services/api.js";
 
@@ -40,20 +41,17 @@ export default function Editor() {
   const [outputName, setOutputName] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [loginRequired, setLoginRequired] = useState(false);
+
   const [result, setResult] = useState(null);
   const [openedDocument, setOpenedDocument] = useState(null);
   const [editedText, setEditedText] = useState("");
   const [wordBlocks, setWordBlocks] = useState([]);
   const [wordParagraphs, setWordParagraphs] = useState([]);
   const [outputFormat, setOutputFormat] = useState(() => outputFormatFor(initialDocumentType(searchParams)));
-  const previewUrl = result?.preview_file_url ? `${API_BASE_URL}${result.preview_file_url}` : "";
-  const downloadUrl = result?.output_file_url ? `${API_BASE_URL}${result.output_file_url}` : "";
-  const canPreview = result?.output_filename?.toLowerCase().endsWith(".pdf");
 
   function resetResult() {
     setError("");
-    setLoginRequired(false);
+
     setResult(null);
   }
 
@@ -131,7 +129,7 @@ export default function Editor() {
       });
       setResult(data);
     } catch (err) {
-      setLoginRequired(err.response?.status === 403 && err.response?.data?.detail?.code === "guest_edit_limit_reached");
+
       setError(getApiErrorMessage(err, "Document could not be saved."));
     } finally {
       setLoading(false);
@@ -156,7 +154,7 @@ export default function Editor() {
       const data = await editPdfText(file, oldText, newText, outputName);
       setResult(data);
     } catch (err) {
-      setLoginRequired(err.response?.status === 403 && err.response?.data?.detail?.code === "guest_edit_limit_reached");
+
       setError(getApiErrorMessage(err, "PDF edit failed. Try a PDF with searchable text."));
     } finally {
       setLoading(false);
@@ -228,39 +226,11 @@ export default function Editor() {
             {error && (
               <div className="form-error mt-5">
                 <p>{error}</p>
-                {loginRequired && (
-                  <Link className="mt-3 inline-flex font-extrabold text-red-800 underline" to="/login">
-                    Log in to continue editing
-                  </Link>
-                )}
+
               </div>
             )}
             {result && (
-              <div className="mt-5 rounded-md border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-800">
-                <p className="font-bold">{result.message}</p>
-                <p className="mt-1 text-sm text-emerald-700">File name: {result.output_filename}</p>
-                {result.is_guest && (
-                  <p className="mt-1 text-sm font-bold text-emerald-700">
-                    Guest edits left: {result.guest_edit_remaining} of {result.guest_edit_limit}
-                  </p>
-                )}
-                {canPreview && (
-                  <div className="mt-4 rounded-md border border-slate-200 bg-white p-3">
-                    <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
-                      <h3 className="font-extrabold text-slate-950">Document preview</h3>
-                      <a className="btn-secondary w-full justify-center sm:w-auto" href={previewUrl} target="_blank" rel="noreferrer">
-                        <ExternalLink size={17} aria-hidden="true" />
-                        Open file
-                      </a>
-                    </div>
-                    <iframe className="pdf-preview-frame" src={previewUrl} title={`Preview of ${result.output_filename}`} />
-                  </div>
-                )}
-                <a className="btn-primary mt-4 w-full justify-center sm:w-auto" href={downloadUrl} download={result.output_filename}>
-                  <Download size={17} aria-hidden="true" />
-                  Download file
-                </a>
-              </div>
+              <PreviewModal result={result} onClose={() => setResult(null)} />
             )}
           </section>
 

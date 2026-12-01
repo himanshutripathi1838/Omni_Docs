@@ -5,14 +5,9 @@ from difflib import SequenceMatcher
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
-from sqlalchemy.orm import Session
 
 from app.config.settings import OUTPUT_DIR, UPLOAD_DIR
-from app.database.db import get_db
-from app.models.document_model import Document
-from app.models.guest_usage_model import GuestUsage
-from app.models.history_model import History
-from app.models.user_model import User
+
 from app.services.pdf_service import extract_text_from_pdf, replace_text_in_pdf_with_count, replace_text_pairs_in_pdf_with_count
 from app.services.powerpoint_edit_service import extract_powerpoint_blocks, save_powerpoint_blocks
 from app.services.storage_service import save_upload
@@ -28,67 +23,7 @@ from app.services.word_service import (
 from app.utils.file_detector import detect_file_type
 from app.utils.validators import validate_filename
 
-
 router = APIRouter(prefix="/editor", tags=["editor"])
-GUEST_EDIT_LIMIT = 3
-
-
-def guest_limit_error(guest_usage: GuestUsage | None = None) -> HTTPException:
-    return HTTPException(
-        status_code=403,
-        detail={
-            "message": "Guest limit reached. Login is required after 3 free edits.",
-            "code": "guest_edit_limit_reached",
-            "guest_edit_limit": GUEST_EDIT_LIMIT,
-            "guest_edit_count": guest_usage.edit_count if guest_usage else GUEST_EDIT_LIMIT,
-            "guest_edit_remaining": 0,
-        },
-    )
-
-
-def register_edit_usage(db: Session, user_id: str = "", guest_id: str = "") -> dict:
-    normalized_user_id = (user_id or "").strip()
-    if normalized_user_id.isdigit():
-        user = db.query(User).filter(User.id == int(normalized_user_id)).first()
-        if user:
-            return {"is_guest": False, "guest_edit_limit": GUEST_EDIT_LIMIT, "guest_edit_count": None, "guest_edit_remaining": None}
-
-    normalized_guest_id = re.sub(r"[^A-Za-z0-9_-]+", "", (guest_id or "").strip())[:120]
-    if not normalized_guest_id:
-        raise guest_limit_error()
-
-    guest_usage = db.query(GuestUsage).filter(GuestUsage.guest_id == normalized_guest_id).first()
-    if not guest_usage:
-        guest_usage = GuestUsage(guest_id=normalized_guest_id, edit_count=0)
-        db.add(guest_usage)
-        db.flush()
-
-    if guest_usage.edit_count >= GUEST_EDIT_LIMIT:
-        raise guest_limit_error(guest_usage)
-
-    guest_usage.edit_count += 1
-    db.commit()
-    db.refresh(guest_usage)
-    return {
-        "is_guest": True,
-        "guest_edit_limit": GUEST_EDIT_LIMIT,
-        "guest_edit_count": guest_usage.edit_count,
-        "guest_edit_remaining": max(0, GUEST_EDIT_LIMIT - guest_usage.edit_count),
-    }
-
-
-def ensure_edit_allowed(db: Session, user_id: str = "", guest_id: str = "") -> None:
-    normalized_user_id = (user_id or "").strip()
-    if normalized_user_id.isdigit() and db.query(User).filter(User.id == int(normalized_user_id)).first():
-        return
-
-    normalized_guest_id = re.sub(r"[^A-Za-z0-9_-]+", "", (guest_id or "").strip())[:120]
-    if not normalized_guest_id:
-        raise guest_limit_error()
-    guest_usage = db.query(GuestUsage).filter(GuestUsage.guest_id == normalized_guest_id).first()
-    if guest_usage and guest_usage.edit_count >= GUEST_EDIT_LIMIT:
-        raise guest_limit_error(guest_usage)
-
 
 def flatten_word_blocks(blocks: list[dict]) -> str:
     lines = []
@@ -99,7 +34,6 @@ def flatten_word_blocks(blocks: list[dict]) -> str:
             for row in block.get("rows", []):
                 lines.append("\t".join(cell.get("text", "") for cell in row))
     return "\n".join(lines)
-
 
 def build_pdf_replacements(original_text: str, edited_text: str) -> list[tuple[str, str]]:
     original_lines = original_text.splitlines()
@@ -119,7 +53,6 @@ def build_pdf_replacements(original_text: str, edited_text: str) -> list[tuple[s
             replacements.append(("\n".join(old_lines), "\n".join(new_lines)))
     return replacements
 
-
 def make_safe_pdf_name(filename: str | None, fallback_stem: str) -> str:
     raw_name = (filename or "").strip()
     if not raw_name:
@@ -130,7 +63,6 @@ def make_safe_pdf_name(filename: str | None, fallback_stem: str) -> str:
     if stem.lower().endswith(".pdf"):
         stem = stem[:-4]
     return f"{stem[:80]}.pdf"
-
 
 def make_safe_document_name(filename: str | None, fallback_stem: str, extension: str) -> str:
     raw_name = (filename or "").strip()
@@ -143,7 +75,6 @@ def make_safe_document_name(filename: str | None, fallback_stem: str, extension:
         stem = stem.rsplit(".", 1)[0]
     return f"{stem[:80]}.{extension.lstrip('.')}"
 
-
 def resolve_uploaded_file(stored_filename: str) -> Path | None:
     safe_name = Path(stored_filename).name
     if not safe_name:
@@ -152,7 +83,6 @@ def resolve_uploaded_file(stored_filename: str) -> Path | None:
         if candidate.exists():
             return candidate
     return None
-
 
 @router.get("/tools")
 def editor_tools():
@@ -163,7 +93,6 @@ def editor_tools():
             "manual_editor_placeholder",
         ]
     }
-
 
 @router.post("/open")
 def open_document_for_edit(file: UploadFile = File(...), expected_file_type: str = Form("")):
@@ -215,7 +144,6 @@ def open_document_for_edit(file: UploadFile = File(...), expected_file_type: str
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Document open failed: {exc}") from exc
 
-
 @router.post("/save")
 def save_open_document_edit(
     original_filename: str = Form(...),
@@ -226,12 +154,10 @@ def save_open_document_edit(
     edited_paragraphs: str = Form(""),
     output_name: str = Form(""),
     output_format: str = Form("pdf"),
-    user_id: str = Form(""),
-    guest_id: str = Form(""),
-    db: Session = Depends(get_db),
+
 ):
     try:
-        ensure_edit_allowed(db, user_id=user_id, guest_id=guest_id)
+
         normalized_format = output_format.lower().strip()
         if normalized_format not in {"pdf", "docx", "csv", "xlsx", "pptx"}:
             raise ValueError("Output format must be pdf, docx, csv, xlsx, or pptx")
@@ -298,28 +224,6 @@ def save_open_document_edit(
         else:
             text_to_word(f"Edited from {original_filename}", edited_text, output_path)
 
-        document = Document(
-            original_filename=original_filename,
-            stored_filename=original_filename,
-            file_type=detected_file_type,
-            file_size=0,
-            status="processed",
-        )
-        db.add(document)
-        db.commit()
-        db.refresh(document)
-
-        history = History(
-            document_id=document.id,
-            command="Manual open document edit",
-            detected_task="manual_open_editor",
-            output_filename=output_path.name,
-            status="completed",
-        )
-        db.add(history)
-        db.commit()
-        usage = register_edit_usage(db, user_id=user_id, guest_id=guest_id)
-
         return {
             "success": True,
             "message": "Document saved successfully",
@@ -329,7 +233,7 @@ def save_open_document_edit(
             "preview_file_url": f"/api/documents/preview/{output_path.name}",
             "output_file_url": f"/api/documents/download/{output_path.name}",
             "output_filename": output_path.name,
-            **usage,
+
         }
     except HTTPException:
         raise
@@ -338,19 +242,16 @@ def save_open_document_edit(
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Document save failed: {exc}") from exc
 
-
 @router.post("/pdf/replace")
 def replace_pdf_text(
     file: UploadFile = File(...),
     old_text: str = Form(...),
     new_text: str = Form(...),
     output_name: str = Form(""),
-    user_id: str = Form(""),
-    guest_id: str = Form(""),
-    db: Session = Depends(get_db),
+
 ):
     try:
-        ensure_edit_allowed(db, user_id=user_id, guest_id=guest_id)
+
         validate_filename(file.filename or "")
         file_type = detect_file_type(file.filename or "", file.content_type)
         if file_type != "pdf":
@@ -365,28 +266,6 @@ def replace_pdf_text(
             new_text.strip(),
         )
 
-        document = Document(
-            original_filename=file.filename or saved_path.name,
-            stored_filename=saved_path.name,
-            file_type=file_type,
-            file_size=saved_path.stat().st_size,
-            status="processed",
-        )
-        db.add(document)
-        db.commit()
-        db.refresh(document)
-
-        history = History(
-            document_id=document.id,
-            command=f"Manual PDF replace: {old_text} -> {new_text}",
-            detected_task="manual_pdf_text_replace",
-            output_filename=output_path.name,
-            status="completed",
-        )
-        db.add(history)
-        db.commit()
-        usage = register_edit_usage(db, user_id=user_id, guest_id=guest_id)
-
         return {
             "success": True,
             "message": f"PDF edited successfully. Replaced {replaced} match(es).",
@@ -397,7 +276,7 @@ def replace_pdf_text(
             "preview_file_url": f"/api/documents/preview/{output_path.name}",
             "output_file_url": f"/api/documents/download/{output_path.name}",
             "output_filename": output_path.name,
-            **usage,
+
         }
     except HTTPException:
         raise
