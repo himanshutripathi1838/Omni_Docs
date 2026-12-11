@@ -1,4 +1,5 @@
 from pathlib import Path
+import shutil
 
 import fitz
 from PIL import Image
@@ -26,44 +27,111 @@ def _target_metadata(metadata: dict, target_size_bytes: int | None) -> dict:
     return metadata
 
 
-def _save_raster_pdf(input_path: Path, output_path: Path, quality: int, scale: float) -> None:
+def _save_in_place_pdf(
+    input_path: Path,
+    output_path: Path,
+    dpi_threshold: int | None = None,
+    dpi_target: int | None = None,
+    quality: int | None = None,
+) -> int:
+    with fitz.open(input_path) as document:
+        if dpi_threshold and dpi_target and quality:
+            try:
+                document.rewrite_images(
+                    dpi_threshold=dpi_threshold,
+                    dpi_target=dpi_target,
+                    quality=quality,
+                )
+            except Exception:
+                pass
+        document.save(output_path, garbage=4, deflate=True, use_objstms=True)
+    return output_path.stat().st_size if output_path.exists() else 0
+
+
+def _save_raster_pdf(input_path: Path, output_path: Path, quality: int, scale: float) -> int:
     compressed = fitz.open()
     try:
         with fitz.open(input_path) as source:
+            matrix = fitz.Matrix(scale, scale)
             for page in source:
-                pixmap = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
-                image_bytes = pixmap.pil_tobytes(format="JPEG", quality=quality)
+                pixmap = page.get_pixmap(matrix=matrix, alpha=False)
+                image_bytes = pixmap.tobytes(output="jpeg", jpg_quality=quality)
+                del pixmap
                 target_page = compressed.new_page(width=page.rect.width, height=page.rect.height)
                 target_page.insert_image(target_page.rect, stream=image_bytes)
-        compressed.save(output_path, garbage=4, deflate=True, clean=True)
+                del image_bytes
+        compressed.save(output_path, garbage=3, deflate=True, use_objstms=True)
     finally:
         compressed.close()
+    return output_path.stat().st_size if output_path.exists() else 0
 
 
 def pdf_compress(input_path: Path, output_path: Path, target_size_bytes: int | None = None) -> tuple[Path, dict]:
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with fitz.open(input_path) as document:
-        if document.page_count == 0:
+        if document.needs_pass:
+            raise ValueError("This PDF is password-protected and cannot be compressed.")
+        page_count = document.page_count
+        if page_count == 0:
             raise ValueError("No pages were found in the PDF.")
-        document.save(output_path, garbage=4, deflate=True, clean=True)
 
-    if target_size_bytes and output_path.stat().st_size > target_size_bytes:
-        best_path = output_path
-        best_size = output_path.stat().st_size
-        attempts = [(82, 1.5), (68, 1.3), (55, 1.15), (42, 1.0)]
-        for index, (quality, scale) in enumerate(attempts, start=1):
-            candidate = output_path.with_name(f"{output_path.stem}_target_{index}{output_path.suffix}")
-            _save_raster_pdf(input_path, candidate, quality=quality, scale=scale)
-            candidate_size = candidate.stat().st_size if candidate.exists() else 0
-            if candidate_size and candidate_size < best_size:
-                best_path = candidate
-                best_size = candidate_size
-            if candidate_size and candidate_size <= target_size_bytes:
-                best_path = candidate
-                break
-        if best_path != output_path:
-            output_path.unlink(missing_ok=True)
+    original_size = input_path.stat().st_size
+    temp_candidates: list[Path] = []
+    best_path: Path | None = None
+    best_size = original_size
+
+    def try_candidate(candidate_path: Path, candidate_size: int) -> None:
+        nonlocal best_path, best_size
+        if candidate_size > 0 and candidate_size < best_size:
+            best_path = candidate_path
+            best_size = candidate_size
+
+    try:
+        lossless_path = output_path.with_name(f"{output_path.stem}_cand_lossless{output_path.suffix}")
+        temp_candidates.append(lossless_path)
+        try_candidate(lossless_path, _save_in_place_pdf(input_path, lossless_path))
+
+        if not target_size_bytes or best_size > target_size_bytes:
+            balanced_path = output_path.with_name(f"{output_path.stem}_cand_balanced{output_path.suffix}")
+            temp_candidates.append(balanced_path)
+            try_candidate(
+                balanced_path,
+                _save_in_place_pdf(input_path, balanced_path, dpi_threshold=150, dpi_target=100, quality=72),
+            )
+
+        if target_size_bytes and best_size > target_size_bytes:
+            strong_path = output_path.with_name(f"{output_path.stem}_cand_strong{output_path.suffix}")
+            temp_candidates.append(strong_path)
+            try_candidate(
+                strong_path,
+                _save_in_place_pdf(input_path, strong_path, dpi_threshold=96, dpi_target=72, quality=48),
+            )
+
+        if target_size_bytes and best_size > target_size_bytes:
+            if page_count <= 20:
+                attempts = [(72, 1.15), (52, 0.95), (36, 0.78)]
+            elif page_count <= 60:
+                attempts = [(60, 0.95), (40, 0.75)]
+            else:
+                attempts = [(45, 0.75)]
+
+            for index, (quality, scale) in enumerate(attempts, start=1):
+                candidate = output_path.with_name(f"{output_path.stem}_cand_raster_{index}{output_path.suffix}")
+                temp_candidates.append(candidate)
+                candidate_size = _save_raster_pdf(input_path, candidate, quality=quality, scale=scale)
+                try_candidate(candidate, candidate_size)
+                if candidate_size and candidate_size <= target_size_bytes:
+                    break
+
+        output_path.unlink(missing_ok=True)
+        if best_path and best_path.exists():
             best_path.replace(output_path)
+        else:
+            shutil.copyfile(input_path, output_path)
+    finally:
+        for candidate in temp_candidates:
+            if candidate != output_path:
+                candidate.unlink(missing_ok=True)
 
     return output_path, _target_metadata(_compression_metadata(input_path, output_path), target_size_bytes)
 

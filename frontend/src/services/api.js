@@ -11,7 +11,7 @@ export const API_BASE_URL = normalizeApiBaseUrl(import.meta.env.VITE_API_BASE_UR
 
 const api = axios.create({
   baseURL: `${API_BASE_URL}/api`,
-  timeout: 60000,
+  timeout: 180000,
 });
 
 export async function uploadDocument(file, command, task = "", options = {}) {

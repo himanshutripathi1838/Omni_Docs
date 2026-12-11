@@ -8,9 +8,18 @@ import PreviewModal from "../components/PreviewModal.jsx";
 import { saveEditedImage, uploadDocument, uploadImagesToPdf } from "../services/api.js";
 
 function getApiErrorMessage(err, fallback) {
+  if (err.code === "ECONNABORTED") {
+    return "Request timed out. The server may be waking up or the PDF is taking too long to process. Please try again.";
+  }
   const detail = err.response?.data?.detail;
   if (typeof detail === "string") return detail;
   if (detail?.message) return detail.message;
+  if (!err.response) {
+    return "Could not reach the processing server. Wait a few seconds for it to wake up and try again.";
+  }
+  if (err.response.status === 413) {
+    return "Maximum upload size is 3 MB.";
+  }
   return fallback;
 }
 
@@ -487,6 +496,11 @@ export default function Upload() {
         setError("Select images for Multiple Images to PDF.");
         return;
       }
+      const totalImageBytes = imageFiles.reduce((sum, item) => sum + (item.size || 0), 0);
+      if (totalImageBytes > 3 * 1024 * 1024) {
+        setError(`Maximum combined upload size is 3 MB. Selected files total ${(totalImageBytes / (1024 * 1024)).toFixed(2)} MB.`);
+        return;
+      }
       setLoading(true);
       try {
         const data = await uploadImagesToPdf(imageFiles, multiImageOutputName);
@@ -503,6 +517,10 @@ export default function Upload() {
 
     if (!file) {
       setError("Select a document first.");
+      return;
+    }
+    if (file.size > 3 * 1024 * 1024) {
+      setError(`Maximum upload size is 3 MB. "${file.name}" is ${(file.size / (1024 * 1024)).toFixed(2)} MB.`);
       return;
     }
     setLoading(true);

@@ -62,9 +62,18 @@ function statusClass(status) {
 }
 
 function getApiErrorMessage(err, fallback) {
+  if (err.code === "ECONNABORTED") {
+    return "Request timed out while processing this file. Please try again.";
+  }
   const detail = err.response?.data?.detail;
   if (typeof detail === "string") return detail;
   if (detail?.message) return detail.message;
+  if (!err.response) {
+    return "Could not reach the processing server. Please try again.";
+  }
+  if (err.response.status === 413) {
+    return "Maximum upload size is 3 MB.";
+  }
   return fallback;
 }
 
