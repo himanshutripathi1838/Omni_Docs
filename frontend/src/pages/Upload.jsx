@@ -107,6 +107,7 @@ export default function Upload() {
   const [imageOutputFormat, setImageOutputFormat] = useState("pdf");
   const [imageOutputName, setImageOutputName] = useState("");
   const [targetSizeMb, setTargetSizeMb] = useState("");
+  const [targetSizeUnit, setTargetSizeUnit] = useState("MB");
   const [cropWidth, setCropWidth] = useState("");
   const [cropHeight, setCropHeight] = useState("");
   const [ocrText, setOcrText] = useState("");
@@ -531,6 +532,7 @@ export default function Upload() {
     try {
       const data = await uploadDocument(file, command || "Extract text", selectedTask, {
         targetSizeMb,
+        targetSizeUnit,
         cropWidth,
         cropHeight,
       });
@@ -631,8 +633,11 @@ export default function Upload() {
             <StartTaskPanel
               label={selectedTaskConfig?.label || "Selected tool"}
               selectedTask={selectedTask}
+              file={file}
               targetSizeMb={targetSizeMb}
               setTargetSizeMb={setTargetSizeMb}
+              targetSizeUnit={targetSizeUnit}
+              setTargetSizeUnit={setTargetSizeUnit}
               cropWidth={cropWidth}
               setCropWidth={setCropWidth}
               cropHeight={cropHeight}
@@ -705,11 +710,20 @@ export default function Upload() {
   );
 }
 
+function formatBytesLabel(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 function StartTaskPanel({
   label,
   selectedTask,
+  file,
   targetSizeMb,
   setTargetSizeMb,
+  targetSizeUnit,
+  setTargetSizeUnit,
   cropWidth,
   setCropWidth,
   cropHeight,
@@ -719,26 +733,135 @@ function StartTaskPanel({
 }) {
   const isCompressTask = selectedTask === "pdf_compress" || selectedTask === "image_compress";
   const isCropTask = selectedTask === "image_crop";
+  const isAutoCompress = !String(targetSizeMb || "").trim();
+  const compressPresets = [
+    { value: "200", unit: "KB", text: "200 KB" },
+    { value: "500", unit: "KB", text: "500 KB" },
+    { value: "1", unit: "MB", text: "1 MB" },
+    { value: "2", unit: "MB", text: "2 MB" },
+  ];
+
+  function selectCustomCompress() {
+    if (isAutoCompress) {
+      setTargetSizeUnit("KB");
+      setTargetSizeMb("500");
+    }
+  }
 
   return (
     <section className="rounded-md border border-slate-200 bg-white p-5 shadow-sm">
-      <p className="text-sm font-bold text-slate-950">{label}</p>
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-extrabold text-slate-950">{label}</p>
+        {file && (
+          <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">
+            Current: {formatBytesLabel(file.size)}
+          </span>
+        )}
+      </div>
+
       {isCompressTask && (
-        <div className="mt-4 rounded-md border border-slate-200 bg-slate-50 p-4">
-          <label className="form-label mt-0" htmlFor="target-size-mb">Target size MB</label>
-          <input
-            id="target-size-mb"
-            className="form-input"
-            type="number"
-            min="0.01"
-            step="0.01"
-            value={targetSizeMb}
-            onChange={(event) => setTargetSizeMb(event.target.value)}
-            placeholder="Example: 1.5"
-          />
-          <p className="mt-2 text-xs font-semibold leading-5 text-slate-600">
-            Leave blank for normal compression. If the target is too small, the app will return the best possible output and show the status.
-          </p>
+        <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
+          <div className="rounded-lg border border-blue-100 bg-blue-50/70 px-3 py-2 text-xs font-semibold leading-5 text-blue-900">
+            1. Upload file &rarr; 2. Choose <strong>Auto</strong> or enter target size in <strong>KB / MB</strong> &rarr; 3. Click <strong>Start</strong>.
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setTargetSizeMb("")}
+              className={`rounded-lg border px-3 py-2 text-left text-xs font-bold transition ${
+                isAutoCompress
+                  ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span className="block text-sm font-extrabold">Auto</span>
+              <span className={`block font-medium ${isAutoCompress ? "text-slate-300" : "text-slate-500"}`}>
+                Best quality
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={selectCustomCompress}
+              className={`rounded-lg border px-3 py-2 text-left text-xs font-bold transition ${
+                !isAutoCompress
+                  ? "border-slate-900 bg-slate-900 text-white shadow-sm"
+                  : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+              }`}
+            >
+              <span className="block text-sm font-extrabold">Target size</span>
+              <span className={`block font-medium ${!isAutoCompress ? "text-slate-300" : "text-slate-500"}`}>
+                Set KB or MB
+              </span>
+            </button>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-xs font-extrabold uppercase tracking-wide text-slate-700" htmlFor="target-size-value">
+                Target size ({targetSizeUnit})
+              </label>
+              <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5" role="group" aria-label="Target size unit">
+                {["KB", "MB"].map((unit) => (
+                  <button
+                    key={unit}
+                    type="button"
+                    onClick={() => setTargetSizeUnit(unit)}
+                    className={`rounded-md px-2.5 py-1 text-xs font-extrabold transition ${
+                      targetSizeUnit === unit ? "bg-brand text-white" : "text-slate-600 hover:text-slate-950"
+                    }`}
+                  >
+                    {unit}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="mt-2 flex min-h-11 overflow-hidden rounded-lg border border-slate-300 bg-white focus-within:border-brand focus-within:ring-4 focus-within:ring-blue-100">
+              <input
+                id="target-size-value"
+                className="min-w-0 flex-1 bg-transparent px-3.5 py-2 text-sm font-semibold text-slate-950 outline-none"
+                type="number"
+                min={targetSizeUnit === "KB" ? "10" : "0.01"}
+                step={targetSizeUnit === "KB" ? "10" : "0.05"}
+                value={targetSizeMb}
+                onChange={(event) => setTargetSizeMb(event.target.value)}
+                placeholder={targetSizeUnit === "KB" ? "Example: 500" : "Example: 1.0"}
+              />
+              <span className="flex items-center border-l border-slate-200 bg-slate-100 px-3 text-xs font-extrabold text-slate-700">
+                {targetSizeUnit}
+              </span>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap gap-1.5">
+              {compressPresets.map((preset) => {
+                const active = String(targetSizeMb).trim() === preset.value && targetSizeUnit === preset.unit;
+                return (
+                  <button
+                    key={preset.text}
+                    type="button"
+                    onClick={() => {
+                      setTargetSizeUnit(preset.unit);
+                      setTargetSizeMb(preset.value);
+                    }}
+                    className={`rounded-md border px-2.5 py-1 text-xs font-bold transition ${
+                      active
+                        ? "border-brand bg-blue-50 text-brand"
+                        : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:text-slate-900"
+                    }`}
+                  >
+                    {preset.text}
+                  </button>
+                );
+              })}
+            </div>
+
+            <p className="mt-2.5 text-xs font-medium leading-5 text-slate-500">
+              {isAutoCompress
+                ? "Auto mode reduces file size automatically while keeping text sharp."
+                : `We will aim for ${targetSizeMb} ${targetSizeUnit} or return the smallest possible file.`}
+            </p>
+          </div>
         </div>
       )}
       {isCropTask && (
@@ -782,8 +905,13 @@ function StartTaskPanel({
       )}
       <button className="btn-primary mt-4 w-full justify-center" type="button" onClick={onSubmit} disabled={loading}>
         <Download size={17} aria-hidden="true" />
-        {loading ? "Processing..." : `Start ${label}`}
+        {loading ? (isCompressTask ? "Compressing..." : "Processing...") : `Start ${label}`}
       </button>
+      {loading && (
+        <p className="mt-2 text-center text-xs font-semibold text-slate-500">
+          Processing on server... First request after idle can take 15–40 seconds.
+        </p>
+      )}
     </section>
   );
 }

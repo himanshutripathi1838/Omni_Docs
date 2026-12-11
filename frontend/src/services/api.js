@@ -24,6 +24,7 @@ export async function uploadDocument(file, command, task = "", options = {}) {
   formData.append("command", command);
   formData.append("task", task);
   formData.append("target_size_mb", options.targetSizeMb || "");
+  formData.append("target_size_unit", options.targetSizeUnit || "MB");
   formData.append("crop_width", options.cropWidth || "");
   formData.append("crop_height", options.cropHeight || "");
   const { data } = await api.post("/upload", formData, {

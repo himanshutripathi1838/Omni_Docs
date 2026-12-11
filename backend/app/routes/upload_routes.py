@@ -90,6 +90,7 @@ def upload_document(
     command: str = Form(""),
     task: str = Form(""),
     target_size_mb: str = Form(""),
+    target_size_unit: str = Form("MB"),
     crop_width: str = Form(""),
     crop_height: str = Form(""),
     crop_x: str = Form(""),
@@ -109,9 +110,13 @@ def upload_document(
                 allowed_label = ", ".join(sorted(allowed_types))
                 raise ValueError(f"Upload a {allowed_label} file for {explicit_task}.")
             detected["task"] = explicit_task
-        target_size = parse_positive_float(target_size_mb, "Target size MB")
+        unit = (target_size_unit or "MB").strip().upper()
+        if unit not in {"KB", "MB"}:
+            raise ValueError("Target size unit must be KB or MB.")
+        target_size = parse_positive_float(target_size_mb, f"Target size ({unit})")
+        target_multiplier = 1024 if unit == "KB" else 1024 * 1024
         options = {
-            "target_size_bytes": int(target_size * 1024 * 1024) if target_size else None,
+            "target_size_bytes": int(target_size * target_multiplier) if target_size else None,
             "crop_width": parse_non_negative_int(crop_width, "Crop width", required=detected["task"] == "image_crop"),
             "crop_height": parse_non_negative_int(crop_height, "Crop height", required=detected["task"] == "image_crop"),
             "crop_x": parse_non_negative_int(crop_x, "Crop X"),

@@ -1,9 +1,16 @@
 import { useRef, useState } from "react";
 import { FileUp } from "lucide-react";
 
+function formatFileSize(bytes) {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "";
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
+
 export default function UploadBox({ file, onFileChange, accept, title = "Upload your document", description }) {
   const inputRef = useRef(null);
   const [isDragging, setIsDragging] = useState(false);
+  const tooLarge = Boolean(file && file.size > 3 * 1024 * 1024);
 
   function handleDrop(event) {
     event.preventDefault();
@@ -40,9 +47,20 @@ export default function UploadBox({ file, onFileChange, accept, title = "Upload 
         Choose file
       </button>
       {file && (
-        <p className="mt-4 rounded-md bg-slate-100 px-4 py-2 text-sm font-semibold text-slate-700">
-          Selected: {file.name}
-        </p>
+        <div className="mt-4 flex flex-col items-center gap-1">
+          <p
+            className={`rounded-md px-4 py-2 text-sm font-semibold ${
+              tooLarge ? "border border-red-200 bg-red-50 text-red-700" : "bg-slate-100 text-slate-700"
+            }`}
+          >
+            Selected: {file.name} ({formatFileSize(file.size)})
+          </p>
+          {tooLarge && (
+            <p className="text-xs font-bold text-red-600">
+              File exceeds 3 MB limit. Choose a file under 3 MB.
+            </p>
+          )}
+        </div>
       )}
     </section>
   );
