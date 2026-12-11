@@ -2,8 +2,9 @@ import { Link, NavLink } from "react-router-dom";
 import { FileText, Rocket } from "lucide-react";
 
 const navItems = [
-  { to: "/dashboard", label: "Dashboard" },
   { to: "/upload", label: "Upload" },
+  { to: "/batch", label: "Batch" },
+  { to: "/editor", label: "Editor" },
   { to: "/pricing", label: "Pricing" },
 ];
 

@@ -56,7 +56,7 @@ const features = [
   { name: "Batch Processing", icon: Files, to: "/batch", action: "Start batch" },
   { name: "Manual Editor", icon: FileCog, to: "/editor?type=pdf", action: "Edit manually" },
   { name: "AI Document Chat", icon: MessageSquareText, to: "/upload", action: "Try command" },
-  { name: "Secure Storage", icon: Lock, to: "/dashboard", action: "Open dashboard" },
+  { name: "Secure Storage", icon: Lock, to: "/upload", action: "Upload document" },
   { name: "Team Collaboration", icon: Users, to: "/pricing", action: "View plans" },
 ];
 
@@ -74,8 +74,8 @@ export default function Home() {
                 Start Editing
                 <ArrowRight size={18} aria-hidden="true" />
               </Link>
-              <Link className="btn-ghost-dark" to="/dashboard">
-                Open Dashboard
+              <Link className="btn-ghost-dark" to="/editor">
+                Open Editor
               </Link>
             </div>
           </div>
