@@ -14,6 +14,10 @@ const api = axios.create({
   timeout: 180000,
 });
 
+export function wakeProcessingServer() {
+  return axios.get(`${API_BASE_URL}/`, { timeout: 60000 }).catch(() => null);
+}
+
 export async function uploadDocument(file, command, task = "", options = {}) {
   const formData = new FormData();
   formData.append("file", file);

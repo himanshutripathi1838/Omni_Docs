@@ -53,13 +53,15 @@ def _save_raster_pdf(input_path: Path, output_path: Path, quality: int, scale: f
     try:
         with fitz.open(input_path) as source:
             matrix = fitz.Matrix(scale, scale)
-            for page in source:
+            for page_index, page in enumerate(source, start=1):
                 pixmap = page.get_pixmap(matrix=matrix, alpha=False)
                 image_bytes = pixmap.tobytes(output="jpeg", jpg_quality=quality)
                 del pixmap
                 target_page = compressed.new_page(width=page.rect.width, height=page.rect.height)
                 target_page.insert_image(target_page.rect, stream=image_bytes)
                 del image_bytes
+                if page_index % 15 == 0:
+                    fitz.TOOLS.store_shrink(100)
         compressed.save(output_path, garbage=3, deflate=True, use_objstms=True)
     finally:
         compressed.close()

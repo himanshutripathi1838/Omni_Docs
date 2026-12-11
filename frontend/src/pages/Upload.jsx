@@ -5,7 +5,7 @@ import Sidebar from "../components/Sidebar.jsx";
 import UploadBox from "../components/UploadBox.jsx";
 import CommandBox from "../components/CommandBox.jsx";
 import PreviewModal from "../components/PreviewModal.jsx";
-import { saveEditedImage, uploadDocument, uploadImagesToPdf } from "../services/api.js";
+import { saveEditedImage, uploadDocument, uploadImagesToPdf, wakeProcessingServer } from "../services/api.js";
 
 function getApiErrorMessage(err, fallback) {
   if (err.code === "ECONNABORTED") {
@@ -138,6 +138,10 @@ export default function Upload() {
       ? conversionTasks.filter((item) => item.task.startsWith("markdown_"))
       : conversionTasks.filter((item) => item.task === selectedTask)
     : conversionTasks;
+
+  useEffect(() => {
+    wakeProcessingServer();
+  }, []);
 
   useEffect(() => {
     const task = searchParams.get("task");
